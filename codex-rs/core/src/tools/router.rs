@@ -358,14 +358,19 @@ impl ToolRouter {
                 }))
             }
             ResponseItem::ToolSearchCall {
-                call_id: Some(call_id),
+                call_id,
                 execution,
                 arguments,
                 ..
             } if execution == "client" => {
+                let call_id = call_id.filter(|id| !id.is_empty()).ok_or_else(|| {
+                    FunctionCallError::Fatal(
+                        "tool_search call is missing a nonempty call_id".to_string(),
+                    )
+                })?;
                 let arguments: SearchToolCallParams =
                     serde_json::from_value(arguments).map_err(|err| {
-                        FunctionCallError::RespondToModel(format!(
+                        FunctionCallError::Fatal(format!(
                             "failed to parse tool_search arguments: {err}"
                         ))
                     })?;

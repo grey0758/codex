@@ -320,6 +320,67 @@ async fn output_context(session: Arc<Session>, turn_context: Arc<TurnContext>) -
 }
 
 #[tokio::test]
+async fn malformed_client_tool_search_does_not_poison_history() {
+    let (session, turn_context) = make_session_and_context().await;
+    let mut ctx = output_context(Arc::new(session), Arc::new(turn_context)).await;
+    let history_before: Vec<_> = ctx
+        .sess
+        .clone_history()
+        .await
+        .raw_items()
+        .cloned()
+        .collect();
+
+    for (call_id, arguments, expected_error) in [
+        (
+            Some("search-string"),
+            json!("{\"query\":\"session\"}"),
+            "failed to parse tool_search arguments",
+        ),
+        (
+            Some("search-invalid-object"),
+            json!({}),
+            "failed to parse tool_search arguments",
+        ),
+        (
+            None,
+            json!({"query": "session"}),
+            "missing a nonempty call_id",
+        ),
+        (
+            Some(""),
+            json!({"query": "session"}),
+            "missing a nonempty call_id",
+        ),
+    ] {
+        let item: ResponseItem = serde_json::from_value(json!({
+            "type": "tool_search_call",
+            "call_id": call_id,
+            "execution": "client",
+            "arguments": arguments,
+        }))
+        .expect("tool search fixture should deserialize");
+        let result = handle_output_item_done(
+            &mut ctx, item, /*previously_active_item*/ None, /*moderation*/ None,
+        )
+        .await;
+        let Err(error) = result else {
+            panic!("malformed tool search should abort the turn");
+        };
+        assert!(error.to_string().contains(expected_error), "{error}");
+
+        let history_after: Vec<_> = ctx
+            .sess
+            .clone_history()
+            .await
+            .raw_items()
+            .cloned()
+            .collect();
+        assert_eq!(history_after, history_before);
+    }
+}
+
+#[tokio::test]
 async fn handle_output_item_done_returns_contributed_last_agent_message() {
     let (mut session, turn_context) = make_session_and_context().await;
     let mut builder = codex_extension_api::ExtensionRegistryBuilder::new();
