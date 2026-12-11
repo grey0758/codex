@@ -15,3 +15,14 @@ jobs:
       - name: Test malformed client tool search history
         working-directory: codex-rs
         run: cargo test -p codex-core malformed_client_tool_search_does_not_poison_history --lib -- --nocapture
+      - name: Build patched CLI candidate
+        working-directory: codex-rs
+        run: cargo build -p codex-cli --bin codex
+      - name: Verify candidate version
+        run: codex-rs/target/debug/codex --version
+      - name: Upload candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-tool-search-v0177-linux-x86_64
+          path: codex-rs/target/debug/codex
+          if-no-files-found: error
